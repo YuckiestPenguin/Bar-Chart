@@ -92,10 +92,13 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
   }
 
   /// Chart entry is app-global rather than focus-scoped: there is only one
-  /// screen, and a stray tap must never quietly disarm the keyboard. The one
-  /// exception is a live text field — renaming a section types letters, not
-  /// chords.
+  /// chart screen, and a stray tap must never quietly disarm the keyboard.
+  ///
+  /// It does have to stand down whenever something is on top of the chart —
+  /// the settings page, a dialog, a sheet — or typing on those routes writes
+  /// chords into the chart behind them. Same for a live text field.
   bool _onKeyGlobal(KeyEvent e) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
       return false;
     }
