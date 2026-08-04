@@ -249,6 +249,54 @@ void main() {
     });
   });
 
+  group('search', () {
+    ChartSummary row(String title, {String? artist, int? key, String ts = '4/4'}) =>
+        ChartSummary(
+          id: title,
+          title: title,
+          artist: artist,
+          keySemitone: key,
+          timeSignature: ts,
+          barCount: 4,
+          updatedAt: DateTime(2026),
+        );
+
+    final all = [
+      row('Wagon Wheel', artist: 'Old Crow Medicine Show', key: 7),
+      row('Wichita Lineman', artist: 'Glen Campbell', key: 3),
+      row('Ring of Fire', artist: 'Johnny Cash', ts: '3/4'),
+    ];
+
+    test('an empty query is not a filter', () {
+      expect(filterCharts(all, ''), all);
+      expect(filterCharts(all, '   '), all);
+    });
+
+    test('matches title, artist, key and time signature', () {
+      expect(filterCharts(all, 'wagon').single.title, 'Wagon Wheel');
+      expect(filterCharts(all, 'campbell').single.title, 'Wichita Lineman');
+      expect(filterCharts(all, 'E♭').single.title, 'Wichita Lineman');
+      expect(filterCharts(all, '3/4').single.title, 'Ring of Fire');
+    });
+
+    test('is case- and position-insensitive', () {
+      expect(filterCharts(all, 'WHEEL').single.title, 'Wagon Wheel');
+      expect(filterCharts(all, 'ineman').single.title, 'Wichita Lineman');
+    });
+
+    test('every term has to match, across different fields', () {
+      expect(filterCharts(all, 'wagon crow').single.title, 'Wagon Wheel',
+          reason: 'half the title and half the artist should still find it');
+      expect(filterCharts(all, 'wagon cash'), isEmpty);
+    });
+
+    test('a chart with no artist or key is still searchable by title', () {
+      final sparse = [row('Untitled')];
+      expect(filterCharts(sparse, 'untitled'), hasLength(1));
+      expect(filterCharts(sparse, 'nope'), isEmpty);
+    });
+  });
+
   group('library screen', () {
     testWidgets('a fresh install lands on an empty library', (tester) async {
       await pumpLibrary(tester);
@@ -309,6 +357,63 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ChartScreen), findsOneWidget);
       expect(c.read(chartProvider).id, chart.id);
+    });
+
+    testWidgets('typing in the search bar filters the list', (tester) async {
+      final c = await pumpLibrary(tester);
+      final repo = c.read(chartRepositoryProvider);
+      await repo.save(songNamed('Wagon Wheel').copyWith(artist: 'OCMS'));
+      await repo.save(songNamed('Ring of Fire').copyWith(artist: 'Cash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wagon Wheel'), findsOneWidget);
+      expect(find.text('Ring of Fire'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'ring');
+      await tester.pumpAndSettle();
+      expect(find.text('Wagon Wheel'), findsNothing);
+      expect(find.text('Ring of Fire'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'nothing like this');
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing matches'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('Wagon Wheel'), findsOneWidget);
+      expect(find.text('Ring of Fire'), findsOneWidget);
+    });
+
+    testWidgets('New chart clears a filter that would hide it', (tester) async {
+      final c = await pumpLibrary(tester);
+      await c.read(chartRepositoryProvider).save(songNamed('Wagon Wheel'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'wagon');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New chart'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(inChart(find.byIcon(Icons.arrow_back)));
+      await tester.pumpAndSettle();
+      expect(find.text('Untitled'), findsOneWidget,
+          reason: 'a new chart hidden behind a stale filter reads as a no-op');
+      expect(find.text('Wagon Wheel'), findsOneWidget);
+    });
+
+    testWidgets('searching does not disturb chart entry underneath',
+        (tester) async {
+      final c = await pumpLibrary(tester);
+      await c.read(chartRepositoryProvider).save(songNamed('Wagon Wheel'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'wagon');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Wagon Wheel'));
+      await tester.pumpAndSettle();
+      final before = c.read(chartProvider.notifier).flatChords.length;
+      await tester.tap(find.text('5').first);
+      await tester.pumpAndSettle();
+      expect(c.read(chartProvider.notifier).flatChords, hasLength(before + 1));
     });
 
     testWidgets('deleting a chart takes it off the list', (tester) async {

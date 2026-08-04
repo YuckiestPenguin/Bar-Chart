@@ -14,6 +14,10 @@ flutter test
 Build order from the handoff is complete through step 8 (responsive layout).
 Export (step 9) is not built.
 
+The engineering handoff is [docs/handoff.md](docs/handoff.md), revised to
+describe what exists rather than what was planned. Read that first if you are
+picking this up; this README is the shorter tour.
+
 ---
 
 ## Decisions taken on the open questions
@@ -112,7 +116,12 @@ immediately, but with the library already underneath it, so resuming never
 strands you on a screen with nowhere to go.
 
 Rows carry title, artist, bar count, when it was last touched, key and time
-signature. The overflow menu duplicates or deletes. A chart that has never been
+signature. The overflow menu duplicates or deletes. The search field filters on
+every whitespace-separated term across title, artist, key and time signature —
+"wagon crow" finds a song by half its title and half its artist. It does not
+search section names or chord content, which would mean loading every chart;
+that is free locally and emphatically not free against a document store, so it
+wants a denormalised field rather than a scan. A chart that has never been
 edited is not written at all, so pressing New chart twice does not leave a
 phantom `Untitled` behind.
 

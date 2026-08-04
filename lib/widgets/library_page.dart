@@ -8,6 +8,30 @@ import 'chart_screen.dart';
 import 'paper.dart';
 import 'settings_page.dart';
 
+/// Filters the library. Every whitespace-separated term has to match
+/// something, so "wagon crow" finds the song by title *and* artist at once,
+/// which is how people actually half-remember a song.
+///
+/// Matching is over what a [ChartSummary] carries — title, artist, key, time
+/// signature. Section names would mean loading every chart, which is free
+/// locally and emphatically not free against a document store.
+List<ChartSummary> filterCharts(List<ChartSummary> all, String query) {
+  final terms = query.toLowerCase().trim().split(RegExp(r'\s+'))
+    ..removeWhere((t) => t.isEmpty);
+  if (terms.isEmpty) return all;
+  return [
+    for (final c in all)
+      if (terms.every((t) => _haystack(c).contains(t))) c,
+  ];
+}
+
+String _haystack(ChartSummary c) => [
+      c.title,
+      c.artist ?? '',
+      c.keyName ?? '',
+      c.timeSignature,
+    ].join(' ').toLowerCase();
+
 /// The app's home. A chart is pushed on top of it, so backing out of a chart
 /// lands here — which is the whole point of it being the root and not a
 /// sibling screen reached from a button.
@@ -19,6 +43,15 @@ class LibraryPage extends ConsumerStatefulWidget {
 }
 
 class _LibraryPageState extends ConsumerState<LibraryPage> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -38,8 +71,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   }
 
   Future<void> _create() async {
+    // A new chart will not match whatever is being searched for, and hiding it
+    // behind a stale filter looks like nothing happened.
+    _clearSearch();
     await ref.read(chartProvider.notifier).newChart();
     if (mounted) Navigator.of(context).push(ChartScreen.route());
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
   }
 
   @override
@@ -92,6 +133,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   ],
                 ),
               ),
+              _SearchField(
+                controller: _search,
+                onChanged: (q) => setState(() => _query = q),
+                onClear: _clearSearch,
+              ),
               Expanded(
                 child: library.when(
                   loading: () => const Center(child: CircularProgressIndicator()),
@@ -99,23 +145,96 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                     title: 'The library could not be read',
                     detail: '$e',
                   ),
-                  data: (charts) => charts.isEmpty
-                      ? const _Message(
-                          title: 'Nothing charted yet',
-                          detail: 'New chart, then start tapping numbers.',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                          itemCount: charts.length,
-                          itemBuilder: (context, i) => _ChartRow(
-                            summary: charts[i],
-                            onTap: () => _open(charts[i].id),
-                          ),
-                        ),
+                  data: (all) {
+                    if (all.isEmpty) {
+                      return const _Message(
+                        title: 'Nothing charted yet',
+                        detail: 'New chart, then start tapping numbers.',
+                      );
+                    }
+                    final charts = filterCharts(all, _query);
+                    if (charts.isEmpty) {
+                      return _Message(
+                        title: 'Nothing matches',
+                        detail: 'No chart here mentions "$_query".',
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      itemCount: charts.length,
+                      itemBuilder: (context, i) => _ChartRow(
+                        summary: charts[i],
+                        onTap: () => _open(charts[i].id),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ChartLook.of(context).palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: p.cardEdge, width: 1.2),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search, size: 18, color: p.inkSoft),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                onChanged: onChanged,
+                textInputAction: TextInputAction.search,
+                style: uiFont(size: 14, color: p.ink, weight: FontWeight.w500),
+                cursorColor: p.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: 'Search title, artist, key',
+                  hintStyle: uiFont(
+                      size: 14, color: p.inkSoft, weight: FontWeight.w400),
+                ),
+              ),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) => value.text.isEmpty
+                  ? const SizedBox(width: 4)
+                  : GestureDetector(
+                      onTap: onClear,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Icon(Icons.close, size: 17, color: p.inkSoft),
+                      ),
+                    ),
+            ),
+          ],
         ),
       ),
     );
