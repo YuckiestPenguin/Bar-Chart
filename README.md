@@ -70,9 +70,11 @@ long-press opens free-text rename. Cheap guess, cheap correction.
 
 - **No `freezed`/`json_serializable`.** The model is seven small classes; the
   hand-written `copyWith` and `toJson` cost less than the codegen step.
-- **`shared_preferences`, not `drift` or `hive_ce`.** One chart, serialized as a
-  JSON blob. When a chart *library* lands, this is the thing to replace — the
-  swap is confined to `ChartController._persist` and `build`.
+- **`shared_preferences`, not `drift` or `hive_ce`.** One entry per chart,
+  behind `ChartRepository`. The whole library is held in memory — hundreds of
+  songs at a few KB each — so the listing is always derived from the documents
+  and there is no separate index to drift out of sync. Swap the implementation,
+  not the callers, when this stops being enough.
 - **Undo is a snapshot stack, not a chord stack.** Every model class is
   immutable, so a snapshot is one pointer copy. It costs nothing, and it means
   radial edits, beat changes, and renames are undoable too — not just entry.
@@ -100,6 +102,52 @@ is the point.
 threshold (360 ms) and swipe threshold (18 px) are live sliders on the settings
 page, so they can be tuned on a phone while a song is playing rather than
 recompiled.
+
+## The library
+
+The app opens on the library and pushes a chart on top of it, rather than the
+other way round — that is what makes the back gesture and the back arrow in a
+chart's top bar land somewhere. On launch the last chart is reopened
+immediately, but with the library already underneath it, so resuming never
+strands you on a screen with nowhere to go.
+
+Rows carry title, artist, bar count, when it was last touched, key and time
+signature. The overflow menu duplicates or deletes. A chart that has never been
+edited is not written at all, so pressing New chart twice does not leave a
+phantom `Untitled` behind.
+
+The single chart from before the library is imported on first launch, not
+dropped, and the old storage key is consumed so it can't be imported twice.
+
+## Storage, and the Firestore seam
+
+`ChartRepository` ([lib/data/chart_repository.dart](lib/data/chart_repository.dart))
+is the only thing that touches storage. `LocalChartRepository` implements it
+over `SharedPreferences`, one entry per chart, keyed like a document
+collection. A `FirestoreChartRepository` implements the same interface and
+nothing above it changes.
+
+The interface is already async and stream-shaped for that reason:
+
+- `watchCharts()` maps onto `collection.snapshots()`. The library screen
+  rebuilds from a stream today, so live cross-device updates need no UI change.
+- `load` / `save` / `delete` map onto `doc(id).get()/set()/delete()`.
+  `Chart.id` is the document id — every model object has carried an id since
+  the first commit, so nothing needs re-keying.
+- Writes are debounced (600 ms, `saveDebounceProvider`) and skipped entirely
+  when nothing changed. Locally that is tidiness; against a billed,
+  rate-limited backend it is one write per pause instead of one per chord.
+- `Chart.ownerId` and `Chart.schemaVersion` are written now, while there is
+  nothing to back-fill. `ownerId` is what security rules and
+  `where('ownerId', isEqualTo: uid)` key on; `schemaVersion` is what a future
+  migration reads instead of guessing from which fields are present.
+- The document shape is already Firestore-legal. Firestore forbids an array
+  directly inside an array; this nests array → map → array → map → array → map,
+  which is allowed.
+
+What is deliberately *not* done, because it needs decisions rather than code:
+auth, security rules, conflict resolution beyond last-write-wins on
+`updatedAt`, and tombstones for deletes that have to propagate between devices.
 
 ## The top bar
 
@@ -178,11 +226,16 @@ into `assets/` before shipping if first launch has to work offline.
 
 ```
 lib/
+  data/
+    chart_repository.dart       storage interface + the Firestore mapping
+    local_chart_repository.dart SharedPreferences implementation, migration
   model/chart.dart              data model, JSON, default qualities
   state/chart_controller.dart   the chart tree, undo, % resolution
   state/settings.dart           face, theme, thresholds — all persisted
   theme/app_theme.dart          palettes (Paper / Stage) and the face list
   widgets/
+    library_page.dart           the home screen: every chart
+    chart_screen.dart           the editor, pushed over the library
     gesture_shell.dart          raw-pointer tap / swipe / hold, shared
     radial.dart                 the ring: geometry, selection, commit
     pad.dart                    eight cells + chrome row

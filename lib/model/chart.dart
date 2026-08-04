@@ -189,6 +189,11 @@ const List<String> kKeyNames = [
   'C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B',
 ];
 
+/// Bumped when the document shape changes in a way a reader has to know about.
+/// Written on every save so a later migration can tell documents apart without
+/// having to guess from which fields happen to be present.
+const int kChartSchemaVersion = 1;
+
 class Chart {
   Chart({
     String? id,
@@ -196,6 +201,8 @@ class Chart {
     this.artist,
     this.keySemitone,
     this.timeSignature = '4/4',
+    this.ownerId,
+    this.schemaVersion = kChartSchemaVersion,
     List<ChartSection>? sections,
     DateTime? updatedAt,
   })  : id = id ?? _uuid.v4(),
@@ -209,7 +216,17 @@ class Chart {
   /// before anyone decides what key the singer wants.
   final int? keySemitone;
   final String timeSignature;
+
+  /// Null while the app is single-user and local. It exists now so Firestore
+  /// security rules and `where('ownerId', isEqualTo: uid)` have a field to key
+  /// on, rather than needing a back-fill over every existing document later.
+  final String? ownerId;
+
+  final int schemaVersion;
   final List<ChartSection> sections;
+
+  /// Last write. Orders the library, and is the tiebreaker a last-write-wins
+  /// sync needs.
   final DateTime updatedAt;
 
   Chart copyWith({
@@ -218,7 +235,9 @@ class Chart {
     int? keySemitone,
     bool clearKey = false,
     String? timeSignature,
+    String? ownerId,
     List<ChartSection>? sections,
+    DateTime? updatedAt,
   }) =>
       Chart(
         id: id,
@@ -226,8 +245,10 @@ class Chart {
         artist: artist ?? this.artist,
         keySemitone: clearKey ? null : (keySemitone ?? this.keySemitone),
         timeSignature: timeSignature ?? this.timeSignature,
+        ownerId: ownerId ?? this.ownerId,
+        schemaVersion: schemaVersion,
         sections: sections ?? this.sections,
-        updatedAt: DateTime.now(),
+        updatedAt: updatedAt ?? DateTime.now(),
       );
 
   /// How the key reads on the chart. Null renders as a dash, not as "C" —
@@ -252,6 +273,8 @@ class Chart {
         'artist': artist,
         'keySemitone': keySemitone,
         'timeSignature': timeSignature,
+        'ownerId': ownerId,
+        'schemaVersion': schemaVersion,
         'sections': sections.map((s) => s.toJson()).toList(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -262,6 +285,8 @@ class Chart {
         artist: j['artist'] as String?,
         keySemitone: j['keySemitone'] as int?,
         timeSignature: j['timeSignature'] as String? ?? '4/4',
+        ownerId: j['ownerId'] as String?,
+        schemaVersion: j['schemaVersion'] as int? ?? kChartSchemaVersion,
         sections: (j['sections'] as List)
             .map((s) => ChartSection.fromJson(s as Map<String, dynamic>))
             .toList(),

@@ -1,20 +1,12 @@
 import 'dart:convert';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nns_chart/model/chart.dart';
 import 'package:nns_chart/state/chart_controller.dart';
 import 'package:nns_chart/widgets/gesture_shell.dart';
 import 'package:nns_chart/widgets/pad.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-Future<ProviderContainer> makeContainer() async {
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  return ProviderContainer(
-    overrides: [prefsProvider.overrideWithValue(prefs)],
-  );
-}
+import 'harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -274,14 +266,30 @@ void main() {
       expect(back.sections.single.bars.last.chords.single.isRepeat, isTrue);
     });
 
-    test('a corrupt payload starts a clean chart instead of trapping launch',
-        () async {
-      SharedPreferences.setMockInitialValues({'nns.chart.v1': 'not json'});
-      final prefs = await SharedPreferences.getInstance();
-      final c = ProviderContainer(
-        overrides: [prefsProvider.overrideWithValue(prefs)],
-      );
-      expect(c.read(chartProvider).sections.length, 1);
+    test('the document carries the fields Firestore will need', () async {
+      final c = await makeContainer();
+      final json = c.read(chartProvider).toJson();
+      expect(json.containsKey('ownerId'), isTrue,
+          reason: 'security rules need a field to key on, with no back-fill');
+      expect(json['schemaVersion'], kChartSchemaVersion);
+      expect(json['updatedAt'], isA<String>());
+      expect(json['sections'], isA<List>(),
+          reason: 'array of maps of arrays is legal in Firestore; '
+              'an array directly inside an array would not be');
+    });
+
+    test('clearing the chart keeps its identity in the library', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final id = c.read(chartProvider).id;
+      ctrl.setTitle('Keeper');
+      ctrl.insert(ChartChord.degree(1));
+      ctrl.clearAll();
+
+      expect(c.read(chartProvider).id, id,
+          reason: 'a new id here would orphan the old document');
+      expect(c.read(chartProvider).title, 'Keeper');
+      expect(ctrl.flatChords, isEmpty);
     });
   });
 }

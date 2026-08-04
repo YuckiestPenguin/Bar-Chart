@@ -2,29 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:nns_chart/main.dart';
 import 'package:nns_chart/model/chart.dart';
 import 'package:nns_chart/state/chart_controller.dart';
 import 'package:nns_chart/widgets/chord_glyph.dart';
 import 'package:nns_chart/widgets/radial.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'harness.dart';
 
 /// Drives the real widget tree end to end: pad gesture → radial → chart.
-Future<ProviderContainer> pumpApp(WidgetTester tester) async {
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  final container = ProviderContainer(
-    overrides: [prefsProvider.overrideWithValue(prefs)],
-  );
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: const NnsApp(),
-    ),
-  );
-  await tester.pump();
-  return container;
-}
+Future<ProviderContainer> pumpApp(WidgetTester tester) => pumpChart(tester);
 
 Finder padCell(int degree) => find.ancestor(
       of: find.text('$degree'),

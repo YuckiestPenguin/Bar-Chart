@@ -1,14 +1,47 @@
-import 'dart:convert';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/chart_repository.dart';
 import '../model/chart.dart';
-
-const _prefsKey = 'nns.chart.v1';
 
 final prefsProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('overridden in main'),
+);
+
+final chartRepositoryProvider = Provider<ChartRepository>(
+  (ref) => throw UnimplementedError('overridden in main'),
+);
+
+/// The chart the app opens with. `main` resolves it before the first frame so
+/// the editor never has to render an empty placeholder; a networked repository
+/// would resolve it behind a splash instead.
+final bootChartProvider = Provider<Chart>(
+  (ref) => Chart(
+    title: 'Untitled',
+    sections: [
+      ChartSection(name: ChartSection.guessName(0), bars: [ChartBar()]),
+    ],
+  ),
+);
+
+/// How long a burst of edits is batched before it reaches storage. Overridden
+/// to zero in tests; a Firestore deployment may want it longer still.
+final saveDebounceProvider =
+    Provider<Duration>((ref) => const Duration(milliseconds: 600));
+
+/// The chart id to reopen on launch, or null on a fresh install. The library
+/// pushes the editor for it after the first frame, so the user lands where
+/// they left off *with the library underneath* rather than on a screen with
+/// nowhere to go back to.
+final resumeChartIdProvider = Provider<String?>((ref) => null);
+
+/// Live library listing. Backed by a stream so a Firestore `snapshots()` can
+/// replace it without the library screen changing.
+final libraryProvider = StreamProvider<List<ChartSummary>>(
+  (ref) => ref.watch(chartRepositoryProvider).watchCharts(),
 );
 
 final chartProvider =
@@ -23,20 +56,26 @@ class ChartController extends Notifier<Chart> {
   final List<Chart> _undo = [];
   static const _undoLimit = 200;
 
+  Timer? _saveDebounce;
+
+  /// Whether the open chart has changed since it was last written. Guards
+  /// against writing a chart nobody has touched — which on a fresh install
+  /// would otherwise put a phantom "Untitled" into the library the moment the
+  /// user pressed New chart, and against a networked backend is a billed
+  /// write for no content.
+  bool _dirty = false;
+
+  ChartRepository get _repo => ref.read(chartRepositoryProvider);
+
   @override
   Chart build() {
-    final raw = ref.read(prefsProvider).getString(_prefsKey);
-    if (raw != null) {
-      try {
-        return Chart.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      } catch (_) {
-        // Corrupt payload — start clean rather than trap the user on launch.
-      }
-    }
-    return _blank();
+    ref.onDispose(() {
+      _saveDebounce?.cancel();
+    });
+    return ref.read(bootChartProvider);
   }
 
-  static Chart _blank() => Chart(
+  static Chart blank() => Chart(
         title: 'Untitled',
         sections: [
           ChartSection(name: ChartSection.guessName(0), bars: [ChartBar()]),
@@ -53,7 +92,103 @@ class ChartController extends Notifier<Chart> {
   }
 
   void _persist() {
-    ref.read(prefsProvider).setString(_prefsKey, jsonEncode(state.toJson()));
+    _dirty = true;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(ref.read(saveDebounceProvider), flush);
+  }
+
+  /// Writes immediately. Called on the debounce, and directly whenever the
+  /// chart is about to stop being the open one — switching, deleting, leaving.
+  void flush() {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
+    if (!_dirty) return;
+    _dirty = false;
+    final chart = state;
+    // A networked repository has to surface this to the user rather than log
+    // it; locally there is nothing a user could do about a failed write.
+    unawaited(_repo.save(chart).catchError((Object e) {
+      debugPrint('nns: save failed for ${chart.id}: $e');
+    }));
+  }
+
+  // ── Library ───────────────────────────────────────────────────────────────
+
+  /// Opens [id], flushing whatever was open first. No-op if it is already
+  /// open, or if the chart has since been deleted.
+  Future<void> openChart(String id) async {
+    if (id == state.id) return;
+    flush();
+    final next = await _repo.load(id);
+    if (next == null) return;
+    _undo.clear();
+    _dirty = false;
+    state = next;
+    await _repo.setLastOpenedId(id);
+  }
+
+  /// Creates an empty chart, saves it so it appears in the library
+  /// immediately, and opens it.
+  Future<Chart> newChart({String title = 'Untitled'}) async {
+    flush();
+    final chart = blank().copyWith(title: title);
+    _undo.clear();
+    _dirty = false;
+    state = chart;
+    await _repo.save(chart);
+    await _repo.setLastOpenedId(chart.id);
+    return chart;
+  }
+
+  /// Deletes [id]. If it was the open chart, the caller is expected to send
+  /// the user back to the library rather than leave a deleted chart on screen.
+  Future<void> deleteChart(String id) async {
+    if (id == state.id) {
+      _saveDebounce?.cancel();
+      _saveDebounce = null;
+      _dirty = false;
+      _undo.clear();
+    }
+    await _repo.delete(id);
+  }
+
+  /// Copies a chart under a new id, including a fresh id for every section,
+  /// bar and chord — ids are how widgets key and how undo will one day be made
+  /// non-destructive, so two charts must never share them.
+  Future<Chart> duplicateChart(String id) async {
+    final source = await _repo.load(id);
+    if (source == null) return state;
+    final copy = Chart(
+      title: '${source.title} copy',
+      artist: source.artist,
+      keySemitone: source.keySemitone,
+      timeSignature: source.timeSignature,
+      ownerId: source.ownerId,
+      sections: [
+        for (final s in source.sections)
+          ChartSection(
+            name: s.name,
+            bars: [
+              for (final b in s.bars)
+                ChartBar(
+                  chords: [
+                    for (final c in b.chords)
+                      ChartChord(
+                        degree: c.degree,
+                        isRepeat: c.isRepeat,
+                        accidental: c.accidental,
+                        quality: c.quality,
+                        beats: c.beats,
+                        mark: c.mark,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    );
+    await _repo.save(copy);
+    return copy;
   }
 
   bool get canUndo => _undo.isNotEmpty;
@@ -119,7 +254,20 @@ class ChartController extends Notifier<Chart> {
     _persist();
   }
 
-  void clearAll() => _commit(_blank());
+  /// Empties the open chart, keeping its identity — this is "start over on
+  /// this song", not "delete this song". The id has to survive, or the library
+  /// keeps the old document and gains a second one.
+  void clearAll() => _commit(Chart(
+        id: state.id,
+        title: state.title,
+        artist: state.artist,
+        keySemitone: state.keySemitone,
+        timeSignature: state.timeSignature,
+        ownerId: state.ownerId,
+        sections: [
+          ChartSection(name: ChartSection.guessName(0), bars: [ChartBar()]),
+        ],
+      ));
 
   // ── Editing existing chords ───────────────────────────────────────────────
 
