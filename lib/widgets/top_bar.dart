@@ -21,10 +21,21 @@ class TopBar extends ConsumerWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 6),
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // The way back to the library. The platform gesture works too, but
+            // web has no such gesture and a stand-mounted tablet is nobody's
+            // idea of a place to go hunting for one.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).maybePop(),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                child: Icon(Icons.arrow_back, size: 20, color: p.inkSoft),
+              ),
+            ),
             Flexible(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -62,6 +73,7 @@ class TopBar extends ConsumerWidget {
                 ),
               ),
             ),
+            const SizedBox(width: 8),
             // The key sits with the song, not with the settings — it belongs to
             // this chart, and it is the first thing anyone asks at a rehearsal.
             const _KeyChip(),

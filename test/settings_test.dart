@@ -11,13 +11,14 @@ import 'package:nns_chart/theme/app_theme.dart';
 import 'package:nns_chart/widgets/chart_view.dart';
 import 'package:nns_chart/widgets/pad.dart';
 import 'package:nns_chart/widgets/settings_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-Future<ProviderContainer> container([Map<String, Object> prefs = const {}]) async {
-  SharedPreferences.setMockInitialValues(prefs);
-  final p = await SharedPreferences.getInstance();
-  return ProviderContainer(overrides: [prefsProvider.overrideWithValue(p)]);
-}
+import 'harness.dart';
+
+Future<ProviderContainer> container([Map<String, Object> prefs = const {}]) =>
+    makeContainer(prefs: prefs);
+
+/// The chart's own settings button — the library underneath has one too.
+Finder get chartSettingsButton => inChart(find.byIcon(Icons.tune));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -79,7 +80,7 @@ void main() {
 
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<ChartLook>(find.byType(ChartLook).first)
@@ -123,7 +124,7 @@ void main() {
       }
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       // 800pt wide would otherwise lay out four across.
       double rowWidth() =>
@@ -146,13 +147,14 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.tap(find.descendant(
+          of: find.byType(SettingsPage), matching: find.byIcon(Icons.arrow_back)));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsNothing);
       expect(find.byType(Pad), findsOneWidget);
@@ -163,8 +165,8 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
 
       await tester.binding.handlePopRoute();
@@ -177,8 +179,8 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
 
       await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
@@ -187,7 +189,8 @@ void main() {
       expect(c.read(chartProvider.notifier).flatChords, isEmpty,
           reason: 'chart entry has to stand down while a route is on top');
 
-      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.tap(find.descendant(
+          of: find.byType(SettingsPage), matching: find.byIcon(Icons.arrow_back)));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
       await tester.pump();
@@ -212,16 +215,14 @@ void main() {
     test('survives a relaunch, and clearing survives too', () async {
       final c = await container();
       c.read(chartProvider.notifier).setKey(8);
-      final reopened = ProviderContainer(
-        overrides: [prefsProvider.overrideWithValue(c.read(prefsProvider))],
-      );
-      expect(reopened.read(chartProvider).keyName, 'A♭');
+      c.read(chartProvider.notifier).flush();
+      final id = c.read(chartProvider).id;
+      final repo = c.read(chartRepositoryProvider);
+      expect((await repo.load(id))!.keyName, 'A♭');
 
-      reopened.read(chartProvider.notifier).setKey(null);
-      final third = ProviderContainer(
-        overrides: [prefsProvider.overrideWithValue(c.read(prefsProvider))],
-      );
-      expect(third.read(chartProvider).keySemitone, isNull,
+      c.read(chartProvider.notifier).setKey(null);
+      c.read(chartProvider.notifier).flush();
+      expect((await repo.load(id))!.keySemitone, isNull,
           reason: 'clearing must not be swallowed by copyWith null-coalescing');
     });
 
@@ -239,7 +240,7 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('KEY'), findsOneWidget);
       expect(find.text('–'), findsOneWidget, reason: 'unset reads as a dash');
@@ -258,7 +259,7 @@ void main() {
       c.read(chartProvider.notifier).setKey(0);
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('KEY'));
       await tester.pumpAndSettle();
@@ -274,9 +275,9 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
 
@@ -292,8 +293,8 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
 
       for (final label in ['System', 'Paper', 'Stage']) {
@@ -308,8 +309,8 @@ void main() {
       final c = await container();
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: const NnsApp()));
-      await tester.pump();
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(chartSettingsButton);
       await tester.pumpAndSettle();
 
       expect(find.text('Responsive'), findsOneWidget);

@@ -308,10 +308,15 @@ class _ChordSlot extends ConsumerWidget {
       onHoldEnd: radial.release,
       onHoldCancel: radial.cancel,
       child: Center(
-        child: ChordGlyph(
-          resolved: resolved,
-          size: size,
-          dim: chord.isRepeat,
+        // A chord carrying both a quality and a mark — `(5sus4)` — is wider
+        // than a quarter of a narrow bar. Scaling down beats clipping it.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ChordGlyph(
+            resolved: resolved,
+            size: size,
+            dim: chord.isRepeat,
+          ),
         ),
       ),
     );
