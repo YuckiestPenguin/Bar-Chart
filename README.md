@@ -101,9 +101,27 @@ threshold (360 ms) and swipe threshold (18 px) are live sliders on the settings
 page, so they can be tuned on a phone while a song is playing rather than
 recompiled.
 
+## The top bar
+
+`Title / artist` (tap to edit) · `KEY` · time signature · settings.
+
+The **key** lives here rather than in settings, because it belongs to the song
+and it is the first thing anyone asks at a rehearsal. The chip shows it in the
+chart hand, in the accent colour, so it reads from a stand at distance; unset
+shows a dash rather than defaulting to C, because a wrong key is worse than an
+obviously missing one. Tap it for all twelve at once — cycling a chromatic
+scale to reach A♭ is not "quick". The sheet clears the key too.
+
+Black keys are spelled the way charts actually write them: C♯ D♯→E♭ F♯ G♯→A♭
+A♯→B♭. No enharmonic toggle; if that turns out to matter, it wants a
+major/minor flag alongside it rather than a spelling switch on its own.
+
 ## Settings
 
-One page, behind the slider button in the top bar.
+One page, behind the slider button in the top bar. Back out with the arrow at
+the top left, or the platform back gesture. While any route sits on top of the
+chart — settings, a dialog, a sheet — chart key entry stands down, so typing on
+those routes can't write chords into the chart behind them.
 
 **Appearance** — System, Paper, or Stage. System follows the platform and
 repaints live when it flips; Paper and Stage pin it. Stage is the dark one, and

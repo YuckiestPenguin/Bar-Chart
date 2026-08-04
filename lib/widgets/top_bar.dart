@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/chart.dart';
 import '../state/chart_controller.dart';
 import '../theme/app_theme.dart';
 import 'paper.dart';
@@ -24,7 +25,7 @@ class TopBar extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
+            Flexible(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _editMeta(context, ref),
@@ -61,6 +62,10 @@ class TopBar extends ConsumerWidget {
                 ),
               ),
             ),
+            // The key sits with the song, not with the settings — it belongs to
+            // this chart, and it is the first thing anyone asks at a rehearsal.
+            const _KeyChip(),
+            const SizedBox(width: 6),
             _Chip(
               label: chart.timeSignature,
               onTap: () {
@@ -132,6 +137,157 @@ class TopBar extends ConsumerWidget {
     }
   }
 
+}
+
+/// Shows the song key at a glance and opens the picker on tap. Deliberately
+/// the loudest thing in the top bar after the title: on a stand, at distance,
+/// the key is what someone is squinting for.
+class _KeyChip extends ConsumerWidget {
+  const _KeyChip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ChartLook.of(context);
+    final p = look.palette;
+    final name = ref.watch(chartProvider).keyName;
+    final set = name != null;
+
+    return GestureDetector(
+      onTap: () => showKeyPicker(context, ref),
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 44),
+        padding: const EdgeInsets.fromLTRB(9, 3, 9, 5),
+        decoration: BoxDecoration(
+          color: set ? p.accentSoft : p.card,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: set ? p.accent : p.cardEdge,
+            width: set ? 1.6 : 1.2,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('KEY',
+                style: uiFont(
+                    size: 8,
+                    color: set ? p.accent : p.inkSoft,
+                    letterSpacing: 1.4)),
+            Text(
+              name ?? '–',
+              style: look.font.style(
+                size: 24,
+                color: set ? p.accent : p.inkSoft,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Twelve keys in one grid — every key is one tap away, because cycling
+/// through a chromatic scale to reach A♭ is not "quick".
+Future<void> showKeyPicker(BuildContext context, WidgetRef ref) {
+  final look = ChartLook.of(context);
+  final p = look.palette;
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: p.card,
+    showDragHandle: true,
+    builder: (context) => Consumer(builder: (context, ref, _) {
+      final chart = ref.watch(chartProvider);
+      final ctrl = ref.read(chartProvider.notifier);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Key of', style: uiFont(size: 16, color: p.ink)),
+                  if (chart.keySemitone != null)
+                    TextButton(
+                      onPressed: () {
+                        ctrl.setKey(null);
+                        Navigator.pop(context);
+                      },
+                      child: Text('Clear',
+                          style: uiFont(size: 13, color: p.inkSoft)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Fixed-size tiles in a Wrap rather than a stretched grid: a
+              // grid would balloon each tile on a tablet and, on a short
+              // screen, push the bottom row of keys outside the sheet.
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < kKeyNames.length; i++)
+                    _KeyTile(
+                      label: kKeyNames[i],
+                      selected: chart.keySemitone == i,
+                      onTap: () {
+                        ctrl.setKey(i);
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+class _KeyTile extends StatelessWidget {
+  const _KeyTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = ChartLook.of(context);
+    final p = look.palette;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 74,
+        height: 54,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? p.accent : p.bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? p.accent : p.cardEdge,
+            width: selected ? 1.8 : 1.2,
+          ),
+        ),
+        child: Text(
+          label,
+          style: look.font.style(
+            size: 28,
+            color: selected ? (p.isDark ? Colors.black : Colors.white) : p.ink,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Chip extends StatelessWidget {

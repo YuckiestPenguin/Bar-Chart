@@ -183,6 +183,12 @@ class ChartSection {
   }
 }
 
+/// Practical spellings, not theoretical ones: the black keys are written the
+/// way a working chart writes them.
+const List<String> kKeyNames = [
+  'C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B',
+];
+
 class Chart {
   Chart({
     String? id,
@@ -199,7 +205,9 @@ class Chart {
   final String id;
   final String title;
   final String? artist;
-  final int? keySemitone; // reserved: not used in v1 UI
+  /// 0 = C … 11 = B. Null means the key was never set — charts get written
+  /// before anyone decides what key the singer wants.
+  final int? keySemitone;
   final String timeSignature;
   final List<ChartSection> sections;
   final DateTime updatedAt;
@@ -208,6 +216,7 @@ class Chart {
     String? title,
     String? artist,
     int? keySemitone,
+    bool clearKey = false,
     String? timeSignature,
     List<ChartSection>? sections,
   }) =>
@@ -215,11 +224,16 @@ class Chart {
         id: id,
         title: title ?? this.title,
         artist: artist ?? this.artist,
-        keySemitone: keySemitone ?? this.keySemitone,
+        keySemitone: clearKey ? null : (keySemitone ?? this.keySemitone),
         timeSignature: timeSignature ?? this.timeSignature,
         sections: sections ?? this.sections,
         updatedAt: DateTime.now(),
       );
+
+  /// How the key reads on the chart. Null renders as a dash, not as "C" —
+  /// guessing C would be worse than admitting nothing was set.
+  String? get keyName =>
+      keySemitone == null ? null : kKeyNames[keySemitone! % 12];
 
   /// Beats in a measure, derived from the time signature. Drives the beat-dot
   /// cap and the "bar doesn't add up" tint.

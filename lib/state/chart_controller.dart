@@ -225,6 +225,11 @@ class ChartController extends Notifier<Chart> {
   void setTitle(String title) => _commit(state.copyWith(title: title));
   void setArtist(String artist) => _commit(state.copyWith(artist: artist));
   void setTimeSignature(String ts) => _commit(state.copyWith(timeSignature: ts));
+
+  /// Null clears the key back to unset.
+  void setKey(int? semitone) => _commit(semitone == null
+      ? state.copyWith(clearKey: true)
+      : state.copyWith(keySemitone: semitone % 12));
 }
 
 /// Resolves `%` tokens against the chord that precedes them in document order.

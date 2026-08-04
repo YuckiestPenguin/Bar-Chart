@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -8,6 +9,7 @@ import 'package:nns_chart/state/chart_controller.dart';
 import 'package:nns_chart/state/settings.dart';
 import 'package:nns_chart/theme/app_theme.dart';
 import 'package:nns_chart/widgets/chart_view.dart';
+import 'package:nns_chart/widgets/pad.dart';
 import 'package:nns_chart/widgets/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -136,6 +138,133 @@ void main() {
       c.read(settingsProvider.notifier).setBarsPerRow(6);
       await tester.pump();
       expect(rowWidth(), lessThan(responsive));
+    });
+  });
+
+  group('navigating back to the chart', () {
+    testWidgets('the back arrow returns to the chart', (tester) async {
+      final c = await container();
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: const NnsApp()));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.byType(Pad), findsOneWidget);
+    });
+
+    testWidgets('the platform back gesture returns to the chart',
+        (tester) async {
+      final c = await container();
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: const NnsApp()));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsNothing);
+    });
+
+    testWidgets('typing on the settings page does not write chords behind it',
+        (tester) async {
+      final c = await container();
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: const NnsApp()));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(c.read(chartProvider.notifier).flatChords, isEmpty,
+          reason: 'chart entry has to stand down while a route is on top');
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+      await tester.pump();
+      expect(c.read(chartProvider.notifier).flatChords, hasLength(1),
+          reason: 'and pick straight back up on the way out');
+    });
+  });
+
+  group('song key', () {
+    test('starts unset and reads back by name', () async {
+      final c = await container();
+      final ctrl = c.read(chartProvider.notifier);
+      expect(c.read(chartProvider).keyName, isNull);
+      ctrl.setKey(7);
+      expect(c.read(chartProvider).keyName, 'G');
+      ctrl.setKey(3);
+      expect(c.read(chartProvider).keyName, 'E♭');
+      ctrl.setKey(null);
+      expect(c.read(chartProvider).keyName, isNull);
+    });
+
+    test('survives a relaunch, and clearing survives too', () async {
+      final c = await container();
+      c.read(chartProvider.notifier).setKey(8);
+      final reopened = ProviderContainer(
+        overrides: [prefsProvider.overrideWithValue(c.read(prefsProvider))],
+      );
+      expect(reopened.read(chartProvider).keyName, 'A♭');
+
+      reopened.read(chartProvider.notifier).setKey(null);
+      final third = ProviderContainer(
+        overrides: [prefsProvider.overrideWithValue(c.read(prefsProvider))],
+      );
+      expect(third.read(chartProvider).keySemitone, isNull,
+          reason: 'clearing must not be swallowed by copyWith null-coalescing');
+    });
+
+    test('editing other song metadata leaves the key alone', () async {
+      final c = await container();
+      final ctrl = c.read(chartProvider.notifier);
+      ctrl.setKey(2);
+      ctrl.setTitle('Whatever');
+      ctrl.setTimeSignature('3/4');
+      expect(c.read(chartProvider).keyName, 'D');
+    });
+
+    testWidgets('the chip shows the key and the picker sets it in one tap',
+        (tester) async {
+      final c = await container();
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: const NnsApp()));
+      await tester.pump();
+
+      expect(find.text('KEY'), findsOneWidget);
+      expect(find.text('–'), findsOneWidget, reason: 'unset reads as a dash');
+
+      await tester.tap(find.text('KEY'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('B♭').last);
+      await tester.pumpAndSettle();
+
+      expect(c.read(chartProvider).keyName, 'B♭');
+      expect(find.text('B♭'), findsOneWidget, reason: 'now on the chip');
+    });
+
+    testWidgets('the picker can clear a key that was set', (tester) async {
+      final c = await container();
+      c.read(chartProvider.notifier).setKey(0);
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: const NnsApp()));
+      await tester.pump();
+
+      await tester.tap(find.text('KEY'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(c.read(chartProvider).keySemitone, isNull);
     });
   });
 
