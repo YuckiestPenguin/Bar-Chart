@@ -177,10 +177,35 @@ class ChartSection {
       );
 
   /// Cheap positional guess — retapping the label is faster than a picker.
+  /// Alternating Verse/Chorus is what [sectionLabel] turns into
+  /// Verse 1 · Chorus 1 · Verse 2 · Chorus 2.
   static String guessName(int index) {
     if (index == 0) return 'Intro';
     return index.isOdd ? 'Verse' : 'Chorus';
   }
+}
+
+/// How a section reads on the chart: its name, plus an ordinal once the same
+/// name is used more than once.
+///
+/// The number is derived from position rather than stored in [ChartSection.name]
+/// so it stays honest — delete the first of three verses and the other two
+/// become 1 and 2, with nothing to renumber and no gap left behind. It also
+/// means a free-text rename gets numbering for free: two sections called
+/// "Guitar solo" become "Guitar solo 1" and "Guitar solo 2".
+///
+/// A name used once is not numbered. A lone "Verse 1" on a chart with no
+/// second verse is noise, and it appears the moment the second verse is added.
+String sectionLabel(List<ChartSection> sections, int index) {
+  final name = sections[index].name;
+  var ordinal = 0;
+  var total = 0;
+  for (var i = 0; i < sections.length; i++) {
+    if (sections[i].name != name) continue;
+    total++;
+    if (i == index) ordinal = total;
+  }
+  return total < 2 ? name : '$name $ordinal';
 }
 
 /// Practical spellings, not theoretical ones: the black keys are written the

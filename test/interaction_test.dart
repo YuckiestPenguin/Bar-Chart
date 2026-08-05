@@ -128,6 +128,58 @@ void main() {
         reason: 'the fix for a mis-entered degree must not need undo');
   });
 
+  testWidgets('the chart shows numbered labels once a name repeats',
+      (tester) async {
+    // Tall enough that every section is built — a ListView only lays out what
+    // is on screen.
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(1));
+    ctrl.newSection(); // Verse
+    await tester.pump();
+    expect(find.text('Verse'), findsOneWidget,
+        reason: 'one verse needs no number');
+
+    ctrl.insert(ChartChord.degree(1));
+    ctrl.newSection(); // Chorus
+    ctrl.insert(ChartChord.degree(1));
+    ctrl.newSection(); // Verse again
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Verse 1'), findsOneWidget);
+    expect(find.text('Verse 2'), findsOneWidget);
+    expect(find.text('Verse'), findsNothing);
+    expect(find.text('Chorus'), findsOneWidget,
+        reason: 'the lone chorus stays unnumbered');
+  });
+
+  testWidgets('renaming edits the base name, not the number', (tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(1));
+    ctrl.newSection();
+    ctrl.insert(ChartChord.degree(1));
+    ctrl.newSection();
+    final sections = c.read(chartProvider).sections;
+    ctrl.renameSection(sections[1].id, 'Verse');
+    ctrl.renameSection(sections[2].id, 'Verse');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Verse 1'), findsOneWidget);
+
+    await tester.longPress(find.text('Verse 1'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Verse'), findsOneWidget,
+        reason: 'the dialog edits "Verse", never "Verse 1"');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('tapping a section name cycles it', (tester) async {
     final c = await pumpApp(tester);
     expect(c.read(chartProvider).sections.single.name, 'Intro');

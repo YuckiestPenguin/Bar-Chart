@@ -67,8 +67,15 @@ and Undo) plus `Enter`. Auto-advance on a full measure is not implemented —
 it would fire on every bar entered with dots, which is most of them once
 someone starts using dots.
 
-**7 · Section naming.** Unchanged from the handoff: tap cycles the eight names,
-long-press opens free-text rename. Cheap guess, cheap correction.
+**7 · Section naming.** Tap cycles the eight names, long-press opens free-text
+rename. Cheap guess, cheap correction.
+
+Repeated names number themselves: Intro · Verse 1 · Chorus 1 · Verse 2 ·
+Chorus 2. The ordinal is derived from position rather than written into the
+name, so deleting the first of three verses renumbers the rest instead of
+leaving a gap, and a free-text name gets numbering for free. A name used once
+stays unnumbered — a lone "Verse 1" is noise, and the number appears the moment
+a second verse does.
 
 ## Deviations from the handoff
 

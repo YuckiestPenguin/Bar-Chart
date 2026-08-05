@@ -137,7 +137,22 @@ the measure gets a warning tint — never a dialog. Entry stays permissive.
 
 Stacked vertically, each with a name label. Tap cycles Intro · Verse · Chorus ·
 Tag · Bridge · Outro · Turnaround · Solo. Long-press renames freely. New
-sections get a cheap positional guess.
+sections get a cheap positional guess, which alternates Verse and Chorus.
+
+**Repeated names are numbered automatically** — Intro · Verse 1 · Chorus 1 ·
+Verse 2 · Chorus 2. The ordinal is *derived from position* by `sectionLabel`,
+not stored in `ChartSection.name`, so it stays honest: delete the first of three
+verses and the other two become 1 and 2 with nothing to renumber and no gap
+left behind. Free-text names get it for free — two sections called "Guitar solo"
+become "Guitar solo 1" and "Guitar solo 2".
+
+A name used once is not numbered; the ordinal appears on both the moment a
+second section takes the same name. Renaming edits the base name, never the
+displayed number.
+
+If someone later wants repeated choruses left unnumbered — the argument being
+that verses differ and choruses do not — that is a rule in `sectionLabel` and
+nothing else has to change.
 
 ### 1.7 Chrome
 
