@@ -37,6 +37,7 @@ class ChartView extends ConsumerWidget {
           itemCount: chart.sections.length,
           itemBuilder: (context, i) => _SectionBlock(
             section: chart.sections[i],
+            label: sectionLabel(chart.sections, i),
             columns: cols,
             currentBarId: currentBarId,
             flat: flat,
@@ -50,12 +51,16 @@ class ChartView extends ConsumerWidget {
 class _SectionBlock extends ConsumerWidget {
   const _SectionBlock({
     required this.section,
+    required this.label,
     required this.columns,
     required this.currentBarId,
     required this.flat,
   });
 
   final ChartSection section;
+
+  /// Display name, numbered when the name repeats. Not [ChartSection.name].
+  final String label;
   final int columns;
   final String currentBarId;
   final List<ChartChord> flat;
@@ -70,7 +75,7 @@ class _SectionBlock extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionLabel(section: section),
+          _SectionLabel(section: section, label: label),
           const SizedBox(height: 8),
           LayoutBuilder(builder: (context, c) {
             const gap = 10.0;
@@ -101,9 +106,10 @@ class _SectionBlock extends ConsumerWidget {
 }
 
 class _SectionLabel extends ConsumerWidget {
-  const _SectionLabel({required this.section});
+  const _SectionLabel({required this.section, required this.label});
 
   final ChartSection section;
+  final String label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -121,12 +127,12 @@ class _SectionLabel extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              section.name,
+              label,
               style: look.font.style(size: 27, color: p.marker, height: 1.05),
             ),
             SketchUnderline(
               color: p.marker,
-              width: (section.name.length * 12.0).clamp(48.0, 220.0),
+              width: (label.length * 12.0).clamp(48.0, 220.0),
               thickness: 2.6,
               seed: section.id.hashCode,
             ),

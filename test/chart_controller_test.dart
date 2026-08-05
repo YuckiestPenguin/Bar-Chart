@@ -57,6 +57,70 @@ void main() {
     });
   });
 
+  group('section numbering', () {
+    List<ChartSection> named(List<String> names) =>
+        [for (final n in names) ChartSection(name: n)];
+
+    List<String> labelsOf(List<String> names) {
+      final s = named(names);
+      return [for (var i = 0; i < s.length; i++) sectionLabel(s, i)];
+    }
+
+    test('a name used once is not numbered', () {
+      expect(labelsOf(['Intro', 'Verse', 'Chorus', 'Outro']),
+          ['Intro', 'Verse', 'Chorus', 'Outro']);
+    });
+
+    test('a repeated name increments in document order', () {
+      expect(labelsOf(['Intro', 'Verse', 'Chorus', 'Verse', 'Chorus']),
+          ['Intro', 'Verse 1', 'Chorus 1', 'Verse 2', 'Chorus 2']);
+    });
+
+    test('each name counts on its own', () {
+      expect(labelsOf(['Verse', 'Verse', 'Verse', 'Bridge']),
+          ['Verse 1', 'Verse 2', 'Verse 3', 'Bridge']);
+    });
+
+    test('deleting one renumbers the rest, with no gap', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      for (var i = 0; i < 3; i++) {
+        ctrl.insert(ChartChord.degree(1));
+        ctrl.newSection();
+      }
+      final sections = c.read(chartProvider).sections;
+      for (var i = 0; i < sections.length; i++) {
+        ctrl.renameSection(sections[i].id, 'Verse');
+      }
+      var now = c.read(chartProvider).sections;
+      expect([for (var i = 0; i < now.length; i++) sectionLabel(now, i)],
+          ['Verse 1', 'Verse 2', 'Verse 3', 'Verse 4']);
+
+      ctrl.deleteSection(now.first.id);
+      now = c.read(chartProvider).sections;
+      expect([for (var i = 0; i < now.length; i++) sectionLabel(now, i)],
+          ['Verse 1', 'Verse 2', 'Verse 3'],
+          reason: 'numbering is derived, so there is nothing to renumber');
+    });
+
+    test('renaming one out of a pair unnumbers the other', () {
+      expect(labelsOf(['Verse', 'Verse']), ['Verse 1', 'Verse 2']);
+      expect(labelsOf(['Verse', 'Bridge']), ['Verse', 'Bridge']);
+    });
+
+    test('free-text names get numbering too', () {
+      expect(labelsOf(['Guitar solo', 'Guitar solo']),
+          ['Guitar solo 1', 'Guitar solo 2']);
+    });
+
+    test('the positional guess produces alternating verses and choruses', () {
+      expect(
+        labelsOf([for (var i = 0; i < 5; i++) ChartSection.guessName(i)]),
+        ['Intro', 'Verse 1', 'Chorus 1', 'Verse 2', 'Chorus 2'],
+      );
+    });
+  });
+
   group('undo', () {
     test('walks back through chords, bars, and sections', () async {
       final c = await makeContainer();
