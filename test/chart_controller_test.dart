@@ -231,6 +231,110 @@ void main() {
     });
   });
 
+  group('replacing a charted chord', () {
+    test('write appends when nothing is aimed at', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      ctrl.write(ChartChord.degree(1));
+      ctrl.write(ChartChord.degree(4));
+      expect(ctrl.currentBar.chords.map((e) => e.degree), [1, 4]);
+    });
+
+    test('write replaces the aimed chord and stops aiming', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final first = ChartChord.degree(1);
+      ctrl.insert(first);
+      ctrl.insert(ChartChord.degree(5));
+
+      c.read(selectedChordProvider.notifier).state = first.id;
+      ctrl.write(ChartChord.degree(4));
+
+      expect(ctrl.currentBar.chords.map((e) => e.degree), [4, 5]);
+      expect(c.read(selectedChordProvider), isNull);
+    });
+
+    test('the id survives, so it is an edit and not a re-entry', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final first = ChartChord.degree(1);
+      ctrl.insert(first);
+      c.read(selectedChordProvider.notifier).state = first.id;
+      ctrl.write(ChartChord.degree(6));
+      expect(ctrl.currentBar.chords.single.id, first.id);
+    });
+
+    test('beat dots stay with the slot, everything else is replaced',
+        () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final first = ChartChord.degree(1);
+      ctrl.insert(first);
+      ctrl.cycleBeats(first.id);
+      ctrl.cycleBeats(first.id);
+      ctrl.setMark(first.id, ChordMark.diamond);
+
+      c.read(selectedChordProvider.notifier).state = first.id;
+      ctrl.write(ChartChord.degree(4).copyWith(accidental: 'b'));
+
+      final now = ctrl.currentBar.chords.single;
+      expect(now.beats, 2, reason: 'the bar rhythm is not what changed');
+      expect(now.degree, 4);
+      expect(now.accidental, 'b');
+      expect(now.mark, ChordMark.none, reason: 'the mark belonged to the chord');
+    });
+
+    test('a stale aim falls back to appending rather than doing nothing',
+        () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final chord = ChartChord.degree(1);
+      ctrl.insert(chord);
+      c.read(selectedChordProvider.notifier).state = chord.id;
+      ctrl.deleteChord(chord.id);
+
+      ctrl.write(ChartChord.degree(5));
+      expect(ctrl.currentBar.chords.map((e) => e.degree), [5]);
+      expect(c.read(selectedChordProvider), isNull);
+    });
+
+    test('replacing a repeat token, and replacing with one', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final rep = ChartChord.repeat();
+      ctrl.insert(ChartChord.degree(1));
+      ctrl.insert(rep);
+
+      c.read(selectedChordProvider.notifier).state = rep.id;
+      ctrl.write(ChartChord.degree(4));
+      expect(ctrl.currentBar.chords.last.isRepeat, isFalse);
+      expect(ctrl.currentBar.chords.last.degree, 4);
+
+      final target = ctrl.currentBar.chords.last;
+      c.read(selectedChordProvider.notifier).state = target.id;
+      ctrl.write(ChartChord.repeat());
+      expect(ctrl.currentBar.chords.last.isRepeat, isTrue);
+      expect(ctrl.currentBar.chords.last.degree, isNull);
+    });
+
+    test('anything that moves the tail of the chart drops the aim', () async {
+      final c = await makeContainer();
+      final ctrl = c.read(chartProvider.notifier);
+      final chord = ChartChord.degree(1);
+      ctrl.insert(chord);
+
+      for (final move in <void Function()>[
+        ctrl.closeBar,
+        ctrl.newSection,
+        ctrl.undo,
+      ]) {
+        c.read(selectedChordProvider.notifier).state = chord.id;
+        move();
+        expect(c.read(selectedChordProvider), isNull);
+      }
+    });
+  });
+
   group('% resolution', () {
     test('points at the previous chord and stays unresolved in storage',
         () async {

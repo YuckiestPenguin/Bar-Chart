@@ -230,10 +230,17 @@ class BarTile extends ConsumerWidget {
         ],
       ),
       child: bar.isEmpty
-          ? Center(
-              child: Text(
-                isCurrent ? '⌶' : '',
-                style: look.font.style(size: 22, color: p.accent.withValues(alpha: 0.5)),
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // The open bar is where appending happens, so tapping it is a
+              // natural "never mind, back to the end".
+              onTap: () => ref.read(chartProvider.notifier).clearSelection(),
+              child: Center(
+                child: Text(
+                  isCurrent ? '⌶' : '',
+                  style: look.font
+                      .style(size: 22, color: p.accent.withValues(alpha: 0.5)),
+                ),
               ),
             )
           : Row(
@@ -269,9 +276,11 @@ class _ChordSlot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = ChartLook.of(context).palette;
     final settings = ref.watch(settingsProvider);
     final radial = ref.read(radialProvider);
     final chord = resolved.chord;
+    final selected = ref.watch(selectedChordProvider) == chord.id;
 
     return GestureShell(
       holdMs: settings.holdMs,
@@ -279,7 +288,15 @@ class _ChordSlot extends ConsumerWidget {
       // Vertical belongs to the list — a chart longer than a screen has to
       // scroll from anywhere, including from on top of a chord.
       swipeAxes: const {SwipeDir.left, SwipeDir.right},
-      onTap: () => ref.read(chartProvider.notifier).cycleBeats(chord.id),
+      onTap: () {
+        // First tap aims the pad at this chord; tapping the one already aimed
+        // at cycles its beats, which is what the tap used to do outright.
+        if (selected) {
+          ref.read(chartProvider.notifier).cycleBeats(chord.id);
+        } else {
+          ref.read(selectedChordProvider.notifier).state = chord.id;
+        }
+      },
       onSwipe: (dir) {
         // Answers the known gap in handoff §1.4: until now a mis-entered
         // degree could only be fixed by undoing back to it.
@@ -313,7 +330,16 @@ class _ChordSlot extends ConsumerWidget {
       onHoldMove: radial.move,
       onHoldEnd: radial.release,
       onHoldCancel: radial.cancel,
-      child: Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        decoration: selected
+            ? BoxDecoration(
+                color: p.accentSoft,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: p.accent, width: 1.6),
+              )
+            : null,
+        alignment: Alignment.center,
         // A chord carrying both a quality and a mark — `(5sus4)` — is wider
         // than a quarter of a narrow bar. Scaling down beats clipping it.
         child: FittedBox(

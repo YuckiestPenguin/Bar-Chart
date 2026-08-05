@@ -63,6 +63,7 @@ class Pad extends ConsumerWidget {
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const _ReplacingBanner(),
               for (final row in const [
                 [1, 2, 3, 4],
                 [5, 6, 7, 0]
@@ -88,6 +89,62 @@ class Pad extends ConsumerWidget {
             ],
           );
         }),
+      ),
+    );
+  }
+}
+
+/// Replacing a charted chord is a mode, and the design premise says modes have
+/// to be visible and cheap to leave. This is the whole of it: what is being
+/// replaced, and a way out.
+class _ReplacingBanner extends ConsumerWidget {
+  const _ReplacingBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ChartLook.of(context);
+    final p = look.palette;
+    final selected = ref.watch(selectedChordProvider);
+    if (selected == null) return const SizedBox.shrink();
+
+    final chord = ref
+        .watch(chartProvider.notifier)
+        .flatChords
+        .where((c) => c.id == selected)
+        .firstOrNull;
+    if (chord == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: p.accentSoft,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: p.accent, width: 1.4),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.edit_outlined, size: 15, color: p.accent),
+            const SizedBox(width: 8),
+            Text('Replacing', style: uiFont(size: 12, color: p.accent)),
+            const SizedBox(width: 6),
+            Text(
+              chord.isRepeat ? '%' : ResolvedChord.spell(chord),
+              style: look.font.style(size: 20, color: p.accent, height: 1.0),
+            ),
+            const Spacer(),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => ref.read(chartProvider.notifier).clearSelection(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Icon(Icons.close, size: 17, color: p.accent),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -134,12 +191,12 @@ class _PadCellState extends ConsumerState<_PadCell> {
       onTap: () {
         if (settings.haptics) HapticFeedback.selectionClick();
         _flash();
-        ref.read(chartProvider.notifier).insert(chordForGesture(widget.degree, null));
+        ref.read(chartProvider.notifier).write(chordForGesture(widget.degree, null));
       },
       onSwipe: (dir) {
         if (settings.haptics) HapticFeedback.selectionClick();
         _flash();
-        ref.read(chartProvider.notifier).insert(chordForGesture(widget.degree, dir));
+        ref.read(chartProvider.notifier).write(chordForGesture(widget.degree, dir));
       },
       onHoldStart: (global) {
         radial.haptics = settings.haptics;
@@ -157,9 +214,9 @@ class _PadCellState extends ConsumerState<_PadCell> {
               }
               if (r.quality != null) chord = chord.copyWith(quality: r.quality!);
               if (r.mark != null) chord = chord.copyWith(mark: r.mark!);
-              // Releasing on the hub means "plain" — still an insert, not a
+              // Releasing on the hub means "plain" — still an entry, not a
               // dead gesture, so the hold is never a wasted press.
-              ref.read(chartProvider.notifier).insert(chord);
+              ref.read(chartProvider.notifier).write(chord);
             },
           ),
           MediaQuery.sizeOf(context),
@@ -225,7 +282,7 @@ class _RepeatCell extends ConsumerWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         if (settings.haptics) HapticFeedback.selectionClick();
-        ref.read(chartProvider.notifier).insert(ChartChord.repeat());
+        ref.read(chartProvider.notifier).write(ChartChord.repeat());
       },
       child: Container(
         decoration: BoxDecoration(

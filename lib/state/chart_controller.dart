@@ -27,6 +27,11 @@ final bootChartProvider = Provider<Chart>(
   ),
 );
 
+/// The charted chord the pad writes into, or null when the pad appends to the
+/// end as usual. Ephemeral UI state — never persisted, cleared whenever the
+/// tail of the chart moves.
+final selectedChordProvider = StateProvider<String?>((ref) => null);
+
 /// How long a burst of edits is batched before it reaches storage. Overridden
 /// to zero in tests; a Firestore deployment may want it longer still.
 final saveDebounceProvider =
@@ -121,6 +126,7 @@ class ChartController extends Notifier<Chart> {
     flush();
     final next = await _repo.load(id);
     if (next == null) return;
+    clearSelection();
     _undo.clear();
     _dirty = false;
     state = next;
@@ -132,6 +138,7 @@ class ChartController extends Notifier<Chart> {
   Future<Chart> newChart({String title = 'Untitled'}) async {
     flush();
     final chart = blank().copyWith(title: title);
+    clearSelection();
     _undo.clear();
     _dirty = false;
     state = chart;
@@ -144,6 +151,7 @@ class ChartController extends Notifier<Chart> {
   /// the user back to the library rather than leave a deleted chart on screen.
   Future<void> deleteChart(String id) async {
     if (id == state.id) {
+      clearSelection();
       _saveDebounce?.cancel();
       _saveDebounce = null;
       _dirty = false;
@@ -222,6 +230,7 @@ class ChartController extends Notifier<Chart> {
   }
 
   void closeBar() {
+    clearSelection();
     final si = state.sections.length - 1;
     final section = _lastSection;
     // Closing an already-empty bar is a no-op — avoids stacking blank bars
@@ -234,6 +243,7 @@ class ChartController extends Notifier<Chart> {
   }
 
   void newSection() {
+    clearSelection();
     final sections = [...state.sections];
     // Drop a trailing empty bar from the section we are leaving.
     final last = sections.last;
@@ -249,6 +259,7 @@ class ChartController extends Notifier<Chart> {
   }
 
   void undo() {
+    clearSelection();
     if (_undo.isEmpty) return;
     state = _undo.removeLast();
     _persist();
@@ -322,6 +333,52 @@ class ChartController extends Notifier<Chart> {
       );
     });
   }
+
+  /// Writes [chord] into the selected slot if there is one, otherwise appends
+  /// it. Every entry path goes through here — pad tap, pad swipe, ring commit,
+  /// keyboard — so "tap a chord, then tap a number" works identically
+  /// everywhere without each call site knowing about selection.
+  void write(ChartChord chord) {
+    final selected = ref.read(selectedChordProvider);
+    if (selected != null) {
+      // A stale selection — the chord was undone away — falls through to an
+      // append rather than silently doing nothing.
+      final replaced = replaceChord(selected, chord);
+      ref.read(selectedChordProvider.notifier).state = null;
+      if (replaced) return;
+    }
+    insert(chord);
+  }
+
+  /// Swaps the chord at [id] for [replacement] in place. Returns false if the
+  /// chord is gone.
+  ///
+  /// The id survives, so this is an edit rather than a delete and an insert —
+  /// widget keys stay stable and undo keeps pointing at the same thing. So do
+  /// the beat dots: they describe how much of the bar this slot occupies,
+  /// which is a property of the bar's rhythm, not of which chord is sitting
+  /// in it.
+  bool replaceChord(String id, ChartChord replacement) {
+    var found = false;
+    updateChord(id, (old) {
+      found = true;
+      return ChartChord(
+        id: old.id,
+        degree: replacement.degree,
+        isRepeat: replacement.isRepeat,
+        accidental: replacement.accidental,
+        quality: replacement.quality,
+        beats: old.beats,
+        mark: replacement.mark,
+      );
+    });
+    return found;
+  }
+
+  /// Clears the selection. Called whenever the tail of the chart moves, since
+  /// closing a bar or starting a section means the user is back to appending.
+  void clearSelection() =>
+      ref.read(selectedChordProvider.notifier).state = null;
 
   void setQuality(String chordId, String quality) =>
       updateChord(chordId, (c) => c.copyWith(quality: quality));

@@ -159,6 +159,7 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
 
     if (key == LogicalKeyboardKey.escape) {
       radial.cancel();
+      chart.clearSelection();
       _keyHold?.cancel();
       _keyDegree = null;
       return KeyEventResult.handled;
@@ -192,9 +193,12 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
     if (degree != null) {
       // Insert immediately so typing never lags, then let a held key reopen
       // the radial on the chord that was just written.
+      // Same path as the pad, so a selected chord is replaced rather than
+      // appended to.
+      final selected = ref.read(selectedChordProvider);
       final chord = ChartChord.degree(degree);
-      chart.insert(chord);
-      _keyChordId = chord.id;
+      chart.write(chord);
+      _keyChordId = selected ?? chord.id;
       _keyDegree = degree;
       _keyHold?.cancel();
       _keyHold = Timer(Duration(milliseconds: settings.holdMs), () {
@@ -224,7 +228,7 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
     if (key == LogicalKeyboardKey.digit0 ||
         key == LogicalKeyboardKey.numpad0 ||
         e.character == '%') {
-      chart.insert(ChartChord.repeat());
+      chart.write(ChartChord.repeat());
       return KeyEventResult.handled;
     }
 
