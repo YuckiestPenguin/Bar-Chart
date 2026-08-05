@@ -48,6 +48,9 @@ degree large and its default diatonic quality small beneath it.
 
 The `%` cell inserts a repeat token and has no hold behavior.
 
+Everything the pad writes appends to the current bar, unless a charted chord has
+been aimed at — see §1.4.
+
 ### 1.2 Pad gestures
 
 | Gesture | Result |
@@ -109,11 +112,34 @@ regenerate with `flutter test --update-goldens` and *look at them*.
 
 | Gesture | Result |
 |---|---|
-| Tap | Cycle beat count 0 → 1 → … → beats-per-bar → 0 |
+| Tap | Aim the pad at this chord |
+| Tap the aimed chord again | Cycle beat count 0 → 1 → … → beats-per-bar → 0 |
 | Swipe left / right | Nudge degree ∓1, wrapping 7→1 |
 | Long-press | Open the ring, pre-highlighted on the current quality or mark |
 
 Quality and mark are independent — committing one does not clear the other.
+
+**Aim, then write.** Tapping a charted chord aims the pad at it: the next pad
+tap, swipe or ring commit replaces that chord instead of appending to the end,
+then aim clears and entry goes back to normal. Same for the keyboard. Everything
+routes through `ChartController.write`, so no entry path needs to know about
+selection.
+
+The replacement keeps the chord's **id** — it is an edit, not a delete and an
+insert, so widget keys stay stable — and its **beat dots**, which describe how
+much of the bar the slot occupies and are a property of the bar's rhythm rather
+than of whichever chord sits in it. Everything else comes from the pad.
+
+This is a mode, and the design premise says modes must be visible and cheap to
+leave. It is: a banner above the pad names the chord being replaced and carries
+a cancel, the chord itself is outlined in the accent colour, and `Bar`,
+`Section`, `Undo`, `Esc`, tapping the open bar, or switching charts all drop the
+aim. A stale aim — the chord was undone away — falls back to appending rather
+than silently doing nothing.
+
+Aim clears after one replacement rather than advancing to the next chord.
+Advancing would be faster for fixing a run of chords and more surprising for
+fixing one; one is the common case.
 
 The degree nudge is the answer to the original handoff's known gap. Horizontal
 is the only free axis: vertical belongs to the scroll view, and a chart longer

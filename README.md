@@ -26,8 +26,18 @@ The handoff left seven questions open. All seven are answered in code; the
 reasoning is here so it can be argued with.
 
 **1 · Changing the degree of an existing chord.** Ranked the most likely source
-of frustration, and it was. **Swipe a charted chord left or right** to nudge its
-degree ±1, wrapping 7→1. Horizontal was the only free axis: vertical belongs to
+of frustration, and it was. There are now two answers.
+
+**Tap a charted chord, then tap what it should have been.** Tapping aims the pad
+at that chord; the next number, swipe or ring commit replaces it in place rather
+than appending, and the aim clears. The replacement keeps the chord's id and its
+beat dots — the dots describe how much of the bar the slot occupies, which is
+the bar's rhythm rather than a property of whichever chord sits in it. The mode
+is visible (a banner above the pad, plus an outline on the chord) and cheap to
+leave (its cancel, `Bar`, `Section`, `Undo`, `Esc`, or tapping the open bar).
+
+**Swipe a charted chord left or right** to nudge its degree ±1, wrapping 7→1.
+Faster when the chord is one step out. Horizontal was the only free axis: vertical belongs to
 the scroll view, and a chart longer than a screen has to scroll from anywhere,
 including from on top of a chord. Nudging keeps a deliberately chosen quality
 (`1maj7` → `2maj7`) but carries the new diatonic default when the old quality

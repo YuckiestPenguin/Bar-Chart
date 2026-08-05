@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:nns_chart/model/chart.dart';
 import 'package:nns_chart/state/chart_controller.dart';
 import 'package:nns_chart/widgets/chord_glyph.dart';
+import 'package:nns_chart/widgets/pad.dart';
 import 'package:nns_chart/widgets/radial.dart';
 
 import 'harness.dart';
@@ -102,7 +103,8 @@ void main() {
     expect(c.read(chartProvider).sections.single.bars.length, 2);
   });
 
-  testWidgets('tapping a charted chord cycles its beat count', (tester) async {
+  testWidgets('the first tap aims the pad, the next cycles beats',
+      (tester) async {
     final c = await pumpApp(tester);
     final ctrl = c.read(chartProvider.notifier);
     final chord = ChartChord.degree(3);
@@ -112,7 +114,88 @@ void main() {
     // Charted numerals are Text.rich, so find.text won't reach them.
     await tester.tap(find.byType(ChordGlyph));
     await tester.pump();
+    expect(c.read(selectedChordProvider), chord.id);
+    expect(ctrl.currentBar.chords.single.beats, 0,
+        reason: 'aiming is not an edit');
+
+    await tester.tap(find.byType(ChordGlyph));
+    await tester.pump();
     expect(ctrl.currentBar.chords.single.beats, 1);
+  });
+
+  testWidgets('tap a chord, tap a number, and the chord is replaced',
+      (tester) async {
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(4));
+    ctrl.insert(ChartChord.degree(5));
+    await tester.pump();
+
+    await tester.tap(find.byType(ChordGlyph).first);
+    await tester.pump();
+    expect(find.text('Replacing'), findsOneWidget,
+        reason: 'a mode has to be visible');
+
+    await tester.tap(padCell(2).first);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final chords = ctrl.currentBar.chords;
+    expect(chords, hasLength(2), reason: 'replaced, not appended');
+    expect(chords.first.degree, 2);
+    expect(chords.first.quality, 'm');
+    expect(chords.last.degree, 5, reason: 'the other chord is untouched');
+    expect(c.read(selectedChordProvider), isNull,
+        reason: 'one replacement, then back to appending');
+    expect(find.text('Replacing'), findsNothing);
+  });
+
+  testWidgets('a swipe replaces the aimed chord too', (tester) async {
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(1));
+    await tester.pump();
+    await tester.tap(find.byType(ChordGlyph));
+    await tester.pump();
+
+    final centre = tester.getCenter(padCell(5).first);
+    final g = await tester.startGesture(centre);
+    await g.moveBy(const Offset(0, -40));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(ctrl.currentBar.chords, hasLength(1));
+    expect(ctrl.currentBar.chords.single.quality, '7');
+  });
+
+  testWidgets('the banner cancels back to appending', (tester) async {
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(4));
+    await tester.pump();
+    await tester.tap(find.byType(ChordGlyph));
+    await tester.pump();
+
+    await tester.tap(find.descendant(
+        of: find.byType(Pad), matching: find.byIcon(Icons.close)));
+    await tester.pump();
+    expect(c.read(selectedChordProvider), isNull);
+
+    await tester.tap(padCell(2).first);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(ctrl.currentBar.chords, hasLength(2), reason: 'appending again');
+  });
+
+  testWidgets('closing a bar drops the aim', (tester) async {
+    final c = await pumpApp(tester);
+    final ctrl = c.read(chartProvider.notifier);
+    ctrl.insert(ChartChord.degree(4));
+    await tester.pump();
+    await tester.tap(find.byType(ChordGlyph));
+    await tester.pump();
+
+    await tester.tap(find.text('Bar'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(c.read(selectedChordProvider), isNull);
   });
 
   testWidgets('swiping a charted chord sideways nudges its degree',
